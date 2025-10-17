@@ -1,0 +1,3 @@
+[Download](https://drive.google.com/file/d/1YlQLyybM25B35fYQy7a7woH8SlyQQuBH/view) these files and place them under `./out/`.
+Doing so will speed up execution, as regenerating them can take several days and may yield slightly different results (because it requires web crawling and resources may not be available anymore).
+The most important file is `table_manifest.jsonl`, which lists all tables in the dataset, their sources, and associated Wikipedia information. 

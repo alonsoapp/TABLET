@@ -1,0 +1,40 @@
+selenium==4.18.1
+pillow==10.4.0
+pandas==2.3.1
+six==1.16.0
+tqdm==4.66.5
+requests==2.32.3
+google==3.0.0
+Levenshtein==0.25.0
+numpy==2.2.6
+sacrebleu==2.4.1
+ijson==3.2.3
+jsonlines==4.0.0
+nltk==3.9.1
+joblib==1.4.2
+beautifulsoup4==4.12.3
+plotly==5.24.1 # dataset status Parallel Categories Diagram
+kaleido==0.2.1 # dataset status Parallel Categories Diagram
+pdfkit==1.0.0
+pdf2image==1.17.0
+PyPDF2==3.0.1
+seaborn==0.13.2
+matplotlib==3.9.0
+transformers==4.55.0
+imgkit==1.2.3
+protobuf==5.26.1
+attrs==23.2.0
+typing_extensions==4.10.0
+plyvel==1.5.1
+click==8.1.7
+pyarrow==21.0.0 # for saving analitics DFs and pottentially HuggingFace Datasets
+torch==2.8.0
+torchvision==0.23.0
+accelerate==1.10.0
+#einops==0.8.1 # for InternVL3
+#timm==1.0.19 # for InternVL3
+#sentencepiece==0.2.1 # DocOwl2
+#icecream==2.1.5 # DocOwl2
+#flash_attn==2.8.2 # DocOwl2
+packaging~=24.0
+typing_extensions~=4.10.0

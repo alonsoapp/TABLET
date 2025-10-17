@@ -1,0 +1,2 @@
+Download the predictions showcased in the paper [here](https://drive.google.com/file/d/1zQjw9L_kKvMbMdkqGwY_pUiwGvMV5OXh/view).
+Find more information in the paper [TABLET: A Large-Scale Dataset for Robust Visual Table Understanding](https://arxiv.org/abs/2509.21205).

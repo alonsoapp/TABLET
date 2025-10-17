@@ -1,0 +1,10 @@
+table {
+    table-layout: auto;
+    width: auto;
+    border-collapse: collapse; /* Ensures there are no spaces between cells */
+}
+th, td {
+    border: 1px solid black;
+    padding: 8px; /* You can adjust the padding as needed */
+    white-space: nowrap; /* Prevents cell content from wrapping */
+}
