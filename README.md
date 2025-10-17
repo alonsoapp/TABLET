@@ -10,9 +10,9 @@ You don't need to clone this repository to use the TABLET dataset.
 You can access all dataset versions on 🤗 [HuggingFace](https://huggingface.co/datasets/alonsoapp/TABLET-Medium):
 - TABLET-Small: [Download](https://huggingface.co/datasets/alonsoapp/TABLET-Small)
 - TABLET-Medium: [Download](https://huggingface.co/datasets/alonsoapp/TABLET-Medium)
-- TABLET-Large: [Download Part 1/2](https://huggingface.co/datasets/alonsoapp/TABLET-Large), [Download Part 2/2]()
-- TABLET-dev: [Download]()
-- TABLET-test: [Download]()
+- TABLET-Large: [Download Part 1/2](https://huggingface.co/datasets/alonsoapp/TABLET-Large)
+- TABLET-dev: [Download](https://huggingface.co/datasets/alonsoapp/TABLET-dev)
+- TABLET-test: [Download](https://huggingface.co/datasets/alonsoapp/TABLET-test)
 
 ## Getting Started
 1. **Clone the repository and install dependencies**
@@ -31,7 +31,7 @@ Doing so will speed up execution, as regenerating them can take several days and
 The most important file is `table_manifest.jsonl`, which lists all tables in the dataset, their sources, and associated Wikipedia information. 
 
 4. **Download the table resources**
-[Download]() the tables. You can place the `tables` folder under `./resources/` at the root of this project or put it on a separate location (e.g. a high capacity drive). 
+[Download](https://github.com/AlonsoApp/TABLET/blob/main/resources/tables/README.md) the tables. You can place the `tables` folder under `./resources/` at the root of this project or put it on a separate location (e.g. a high capacity drive). 
 If using a custom path, export it as an environment variable:
 ```
 export TABLET_RESOURCES="/media/hdd/resources/" # Your custom path to resources
@@ -111,7 +111,7 @@ Check:
 
 ## Reproducing Results 
 1. [Download](https://drive.google.com/file/d/1zQjw9L_kKvMbMdkqGwY_pUiwGvMV5OXh/view) the model predictions and extract them into ``./out/predictions``. 
-2. Run the evaluation script to reproduce the results in the paper (comment any function in ``__main__`` to avoid especific evaluations).: 
+2. Run the evaluation script to reproduce the results in the paper (comment any function in ``__main__`` to avoid especific evaluations): 
 ```
 python datasource/demeter/evaluator.py
 ```
