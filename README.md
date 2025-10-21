@@ -100,6 +100,14 @@ def get_original_example(example, src_dataset_name:str=None, idx_dataset:dict=No
 	:return: example from original dataset, idx_dataset for future (and faster) queries
 	"""
 ```
+```python
+def get_metadata(example) -> Dict:
+	"""
+	Transform metadata indexes (found in the released examples of TABLET) into values
+	:param example: TABLET dataset example
+	:return:
+	"""
+```
 
 The repository includes many other utility functions used during development. 
 Check:
