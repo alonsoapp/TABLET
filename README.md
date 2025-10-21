@@ -10,7 +10,7 @@ You don't need to clone this repository to use the TABLET dataset.
 You can access all dataset versions on 🤗 [HuggingFace](https://huggingface.co/datasets/alonsoapp/TABLET-Medium):
 - TABLET-Small: [Download](https://huggingface.co/datasets/alonsoapp/TABLET-Small)
 - TABLET-Medium: [Download](https://huggingface.co/datasets/alonsoapp/TABLET-Medium)
-- TABLET-Large: [Download Part 1/2](https://huggingface.co/datasets/alonsoapp/TABLET-Large)
+- TABLET-Large: [Download](https://huggingface.co/datasets/alonsoapp/TABLET-Large)
 - TABLET-dev: [Download](https://huggingface.co/datasets/alonsoapp/TABLET-dev)
 - TABLET-test: [Download](https://huggingface.co/datasets/alonsoapp/TABLET-test)
 
