@@ -22,24 +22,24 @@ You can access all dataset versions on 🤗 [HuggingFace](https://huggingface.co
    pip install -r requirements.txt
    export PYTHONPATH="$PWD/src"
    ```
-2. **Download the data folder**
+2. **Download the `data` folder**  
 [Download](https://drive.google.com/file/d/1_hLDNaFZgr7V0XKe-VQ8OIq2539wnz81/view) its contents and extract them into `./data/`.
 
-3. **Download auxiliary files**
+3. **Download auxiliary files**  
 [Download](https://drive.google.com/file/d/1YlQLyybM25B35fYQy7a7woH8SlyQQuBH/view) these files and place them under `./out/`.
 Doing so will speed up execution, as regenerating them can take several days and may yield slightly different results (because it requires web crawling and resources may not be available anymore).
-The most important file is `table_manifest.jsonl`, which lists all tables in the dataset, their sources, and associated Wikipedia information. 
+The most important file is `table_manifest.jsonl`, which lists all tables in the dataset, their sources, and associated Wikipedia identifiers. 
 
-4. **Download the table resources**
-[Download](https://github.com/AlonsoApp/TABLET/blob/main/resources/tables/README.md) the tables. You can place the `tables` folder under `./resources/` at the root of this project or put it on a separate location (e.g. a high capacity drive). 
-If using a custom path, export it as an environment variable:
+4. **Download the table resources (optional)**  
+If you want to dive deeper into the functions in this repository it would be **very** handy if you [download](https://huggingface.co/datasets/alonsoapp/TABLET-tables) all table files. Once downloaded, you can place the `tables` folder under `./resources/` at the root of this project or put it on a separate location (e.g. a high capacity drive). 
+The project `resource_dao.py` will try finding the tables in `TABLET/resources/tables/` but if you decide string the tables somewhere else you need to specify this path in the env variable `TABLET_RESOURCES`.
 ```
 export TABLET_RESOURCES="/media/hdd/resources/" # Your custom path to resources
 ```
 
-5. **Set selenium path (only if you want to render tables)**
+5. **Set selenium path (only if you want to render tables)**  
 To render tables, install [Selenium](https://selenium-python.readthedocs.io/installation.html) and set an environment 
-variable `GECKODRIVER_PATH` pointing to your Geckodriver installation:
+variable `GECKODRIVER_PATH` pointing at your Geckodriver installation:
 ```
 # 
 export GECKODRIVER_PATH="/snap/bin/geckodriver" # If native Ubuntu installation could be found here
