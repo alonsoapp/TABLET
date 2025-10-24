@@ -94,6 +94,11 @@ Re-download any files that do not pass the check
 3. **Stream-extract the parts:**
 ```
 cat small.tar.zst.part_* | zstd -d -T0 | tar -xf -
+rm small.tar.zst.part_*
+cat medium.tar.zst.part_* | zstd -d -T0 | tar -xf -
+rm medium.tar.zst.part_*
+cat large.tar.zst.part_* | zstd -d -T0 | tar -xf -
+rm large.tar.zst.part_*
 ```
 4. **Merge into the same directory using rsync:**
 ```
