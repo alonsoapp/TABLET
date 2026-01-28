@@ -28,7 +28,7 @@ You can access all dataset versions on 🤗 [HuggingFace](https://huggingface.co
 3. **Download auxiliary files**  
 [Download](https://drive.google.com/file/d/1YlQLyybM25B35fYQy7a7woH8SlyQQuBH/view) these files and place them under `./out/`.
 Doing so will speed up execution, as regenerating them can take several days and may yield slightly different results (because it requires web crawling and resources may not be available anymore).
-The most important file is `table_manifest.jsonl`, which lists all tables in the dataset, their sources, and associated Wikipedia identifiers. A version of this manifest including the visual complexity score for each table can also be downloaded [**here**](https://drive.google.com/file/d/14nAr4CMdNickczx_PGOvgBsuaupbT804/view).
+The most important file is `table_manifest.jsonl`, which lists all tables in the dataset, their sources, and associated Wikipedia identifiers. A version of this manifest including the visual complexity score for each table can also be downloaded [here](https://drive.google.com/file/d/14nAr4CMdNickczx_PGOvgBsuaupbT804/view).
 
 4. **Download the table resources (optional)**  
 If you want to dive deeper into the functions in this repository it would be **very** handy if you [download](https://huggingface.co/datasets/alonsoapp/TABLET-tables) all table files. Once downloaded, you can place the `tables` folder under `./resources/` at the root of this project or put it on a separate location (e.g. a high capacity drive). 
