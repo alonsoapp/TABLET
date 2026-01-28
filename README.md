@@ -126,7 +126,7 @@ python datasource/demeter/evaluator.py
 Term equivalences:
 - MMTab_wiki = TABLET-B org
 - MMTab_mixed = TABLET-B mix
-- MMTab_mixed-aligned = TABLET-B synth
+- MMTab_wiki-aligned = TABLET-B synth
 - Balanced-mix-lite = TABLET-Small (original + synthetic tables)
 - Balanced-original = TABLET-Medium (original table visualizations only)
 - Balanced-mix = TABLET-Medium (original + synthetic tables)
