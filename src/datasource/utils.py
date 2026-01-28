@@ -8,7 +8,7 @@ import six
 from tqdm import tqdm
 import random
 
-def load_jsonl(jsonl_path: str, indexed: bool = False, id_key_name: Optional[str] = "example_id", desc:str=None, append_duplicates: bool = True):
+def load_jsonl(jsonl_path: str, indexed: bool = False, id_key_name: Optional[str] = "example_id", desc:str=None, append_duplicates: bool = True, load_only_these_fields: set = None):
 	"""
 	Loads the jsonl dataset into an indexed dictionary with the following structure {example_id: example}
 	:param jsonl_path: path to jsonl dataset
@@ -23,6 +23,8 @@ def load_jsonl(jsonl_path: str, indexed: bool = False, id_key_name: Optional[str
 		for line in tqdm(f, desc=desc):
 			line = six.ensure_text(line, "utf-8")
 			example = json.loads(line)
+			if load_only_these_fields is not None:
+				example = {k: example[k] for k in example if k in load_only_these_fields}
 			if indexed:
 				if append_duplicates:
 					if example[id_key_name] in result:

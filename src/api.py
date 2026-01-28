@@ -26,6 +26,7 @@ from datasource.demeter.resource_dao import get_db, get_table
 from selenium.webdriver.firefox.webdriver import WebDriver
 from tools.image_engine import render_html_selenium
 from tools.image_engine import load_selenium_driver as _load_selenium_driver
+from tools.visual_complexity_analysis import compute_table_complexity_score
 
 
 def load_dataset(dataset_name: str, split: Optional[str], variant: Optional[str]=None) -> List:
@@ -164,6 +165,22 @@ def get_metadata(example) -> Dict:
 		ex_metadata = json.loads(ex_metadata)
 	return _get_metadata(ex_metadata, example)
 
+def table_complexity_score(html_string:str, img_path:str) -> Dict:
+	"""
+	Compute the table complexity score for the given table (both lossless HTML and image must be provided)
+
+	Intuition behind the 'complexity_score'
+	0 = Simple, regular matrix-like table (black/white, minimal styling, grid structure)
+	1 = Complex, barely resembles a table (many colors, images, irregular structure)
+
+	Args:
+		html_string: HTML string of the table
+		img_path: Path to table image
+
+	Returns:
+		dict: Full Visual Complexity Score including individual component scores
+	"""
+	return compute_table_complexity_score(html_string, img_path)
 
 # Tests
 def test_get_original_example():

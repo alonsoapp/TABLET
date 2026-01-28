@@ -180,14 +180,16 @@ def create_model_dataframe(data: Dict[str, Dict[str, Dict[str, Any]]],
 		runner_model, runner_score = sorted_models[1]
 		"""
 		# --------------------
-		g_others = {k: v for k, v in score_table[task].items() if k not in ["Qwen/Qwen2.5-VL-7B-Instruct_Unbalanced-mix", "Qwen/Qwen2.5-VL-7B-Instruct_Balanced-mix", "Qwen/Qwen2.5-VL-7B-Instruct_Balanced-mix-lite"]}
-		g_demeter = {k: v for k, v in score_table[task].items() if k in ["Qwen/Qwen2.5-VL-7B-Instruct_Unbalanced-mix", "Qwen/Qwen2.5-VL-7B-Instruct_Balanced-mix", "Qwen/Qwen2.5-VL-7B-Instruct_Balanced-mix-lite"]}
+		g_demeter_names = ["Qwen/Qwen2.5-VL-7B-Instruct_Unbalanced-mix", "Qwen/Qwen2.5-VL-7B-Instruct_Balanced-mix", "Qwen/Qwen2.5-VL-7B-Instruct_Balanced-mix-lite", 'google/gemma-3-4b-it-balanced', 'google/gemma-3-4b-it-balanced-12140', 'google/gemma-3-4b-it-balanced-8200']
+		g_others = {k: v for k, v in score_table[task].items() if k not in g_demeter_names}
+		g_demeter = {k: v for k, v in score_table[task].items() if k in g_demeter_names}
 		# identify top two models by score
 		sorted_others = sorted(g_others.items(), key=lambda x: x[1], reverse=True)
 		sorted_demeter = sorted(g_demeter.items(), key=lambda x: x[1], reverse=True)
 		# sorted_models = sorted(score_table[task].items(), key=lambda x: x[1], reverse=True)
-		if task in ["infotabs", "Rotowire", "PubHealthTab", "TabMCQ"]:
-			sorted_others = [pair for pair in sorted_others if pair[0] != 'Qwen/Qwen2.5-VL-7B-Instruct']
+		# I honestly don't know why I didn't consider Qwen/Qwen2.5-VL-7B-Instruct when computing significance in held-out. It's out now
+		#if task in ["infotabs", "Rotowire", "PubHealthTab", "TabMCQ"]:
+		#	sorted_others = [pair for pair in sorted_others if pair[0] != 'Qwen/Qwen2.5-VL-7B-Instruct']
 		if len(sorted_others) < 1 or len(sorted_demeter) < 1:
 			continue
 		top_2 = sorted([sorted_demeter[0], sorted_others[0]], key=lambda x: x[1], reverse=True)
@@ -201,7 +203,8 @@ def create_model_dataframe(data: Dict[str, Dict[str, Dict[str, Any]]],
 		# Significant across groups
 		compare(top_info, runner_info, stars, task, top_model, models, rng_seed, n_bootstrap, alpha)
 		# Significant within the group
-		compare(models.get(sorted_demeter[0][0], {}), models.get(sorted_demeter[1][0], {}), under, task, sorted_demeter[0][0], models, rng_seed, n_bootstrap, alpha)
+		if len(sorted_demeter) > 1:
+			compare(models.get(sorted_demeter[0][0], {}), models.get(sorted_demeter[1][0], {}), under, task, sorted_demeter[0][0], models, rng_seed, n_bootstrap, alpha)
 
 
 

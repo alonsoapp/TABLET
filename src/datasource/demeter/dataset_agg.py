@@ -1354,13 +1354,16 @@ def export_demeter(splits, subset_len:int=np.inf, skip_no_img:dict = None):
 									exported_count += 1
 """
 
-def export_demeter(only_for_tasks:list=None, only_for_flavours:list=None, export_imgs:bool = False, examples_per_task:int=999_999_999, export_dir:str=None):
+def export_demeter(only_for_tasks:list=None, skip_examples_in=None, only_for_flavours:list=None, export_imgs:bool = False, examples_per_task:int=999_999_999, export_dir:str=None):
 	demeter_flavour_ids = build_flavour_recipes()
+	skip_ids = {}
 	if only_for_flavours is not None:
+		skip_ids = {} if skip_examples_in is None else demeter_flavour_ids[skip_examples_in]
 		demeter_flavour_ids = {k:v for k, v in demeter_flavour_ids.items() if k in only_for_flavours}
 	idx_manifest = load_jsonl(MANIFEST_PATH, indexed=True, id_key_name="demeter_table_id", append_duplicates=False)
 	with get_db() as db:
 		for flavour_name, id_set in demeter_flavour_ids.items():
+			id_set = id_set - skip_ids
 			for split, tasks in demeter_utils.FILE_NAMES.items():
 				tasks = tasks if only_for_tasks is None else {t:tasks[t] for t in only_for_tasks if t in tasks}
 				for task, file_name in tasks.items():
@@ -1392,15 +1395,19 @@ def export_demeter(only_for_tasks:list=None, only_for_flavours:list=None, export
 										full_table_raw_html_path = os.path.join(table_export_file_path, os.path.dirname(table_raw_html_path))
 										os.makedirs(full_table_raw_img_path, exist_ok=True)
 										os.makedirs(full_table_raw_html_path, exist_ok=True)
-										shutil.copy(os.path.join(db["db_path"], table_raw_img_path), full_table_raw_img_path)
-										shutil.copy(os.path.join(db["db_path"], table_raw_html_path), full_table_raw_html_path)
+										if not os.path.isfile(full_table_raw_img_path):
+											shutil.copy(os.path.join(db["db_path"], table_raw_img_path), full_table_raw_img_path)
+										if not os.path.isfile(full_table_raw_html_path):
+											shutil.copy(os.path.join(db["db_path"], table_raw_html_path), full_table_raw_html_path)
 										if example["table_variant"] != "raw":
 											full_table_img_path = os.path.join(table_export_file_path, os.path.dirname(table_img_path))
 											full_table_html_path = os.path.join(table_export_file_path, os.path.dirname( table_html_path))
 											os.makedirs(full_table_img_path, exist_ok=True)
 											os.makedirs(full_table_html_path, exist_ok=True)
-											shutil.copy(os.path.join(db["db_path"], table_img_path), full_table_img_path)
-											shutil.copy(os.path.join(db["db_path"], table_html_path), full_table_html_path)
+											if not os.path.isfile(full_table_img_path):
+												shutil.copy(os.path.join(db["db_path"], table_img_path), full_table_img_path)
+											if not os.path.isfile(full_table_html_path):
+												shutil.copy(os.path.join(db["db_path"], table_html_path), full_table_html_path)
 									writer.write(export_demeter_example(example, table_img_path=table_img_path, table_html_path=table_html_path, table_raw_img_path=table_raw_img_path, table_raw_html_path=table_raw_html_path, man=idx_manifest[example["demeter_table_id"]]))
 									counter += 1
 	# Create lite test sets (for evaluation convenience)
@@ -1439,7 +1446,7 @@ def export_demeter_example(example, table_html_path=None, table_img_path=None, t
 		"table_wiki_old_id": None if man is None else man['oldid']
 	}
 
-def upload_to_hf(only_for_datasets:list=None, only_for_tasks:list=None, override_existing:bool = False):
+def upload_to_hf(only_for_datasets:list=None, only_for_tasks:list=None, override_existing:bool = False, private_repo:bool = True):
 	if only_for_datasets is None:
 		only_for_datasets = [d for d in os.listdir(EXPORTS_DIR) if os.path.isdir(os.path.join(EXPORTS_DIR, d)) and d.startswith("TABLET")]
 	features = Features({
@@ -1477,54 +1484,94 @@ def upload_to_hf(only_for_datasets:list=None, only_for_tasks:list=None, override
 		#split_dataset_paths = {k: [f for f in all_dataset_paths if f.endswith(f"_{k}.jsonl")] for k in ["train", "dev", "test"]}
 		with get_db() as db:
 			for dataset_path in all_dataset_paths:
-				hf_split_name = os.path.basename(dataset_path).split('.')[0]
-				cache_dir = os.path.join(CACHE_PATH, "hf_pre_pkl", export_name)
-				os.makedirs(cache_dir, exist_ok=True)
-				cache_file_path = os.path.join(cache_dir, f"{hf_split_name}.pkl")
-				if hf_split_name in hf_existing_splits and not override_existing:
-					continue
-				#dataset:List[dict] = load_jsonl(dataset_path)
-				#for example in tqdm(dataset, desc=f"Preparing {export_name}: {hf_split_name}"):
-				jsonl_path = cache_file_path.replace(".pkl", ".jsonl")
-				if os.path.exists(jsonl_path):
-					pass
-				elif os.path.exists(cache_file_path):
-					with open(cache_file_path, "rb") as f:
-						dataset = pickle.load(f)
-					save_jsonl(jsonl_path, dataset)
-				else:
-					total_examples = get_num_lines(dataset_path)
-					with open(dataset_path, "r", encoding="utf-8") as fin, open(jsonl_path, "w", encoding="utf-8") as fout:
-						for line in tqdm(fin, desc=f"Preparing {export_name}: {hf_split_name}", total=total_examples):
-							example = json.loads(line)
-							# convert metadata to str
-							example["metadata"] = json.dumps(example["metadata"], ensure_ascii=False)
-							# transforms paths to full paths (for imgs) and text for htmls
-							for k in list(example.keys()):
-								if "raw" in k:
-									example.pop(k)
-									continue
-								if k.endswith("_path"):
-									new_key = k.replace("_path", "")
-									table_relative_path = example.pop(k)
-									example[new_key] = os.path.join(db["db_path"], table_relative_path)
-									if "html" in new_key:
-										example[new_key] = get_table(key=table_relative_path, out_format="html")
-							json.dump(example, fout, ensure_ascii=False, cls=NpEncoder)
-							fout.write('\n')
+				try:
+					hf_split_name = os.path.basename(dataset_path).split('.')[0]
+					cache_dir = os.path.join(CACHE_PATH, "hf_pre_pkl", export_name)
+					os.makedirs(cache_dir, exist_ok=True)
+					cache_file_path = os.path.join(cache_dir, f"{hf_split_name}.pkl")
+					if hf_split_name in hf_existing_splits and not override_existing:
+						continue
+					#dataset:List[dict] = load_jsonl(dataset_path)
+					#for example in tqdm(dataset, desc=f"Preparing {export_name}: {hf_split_name}"):
+					jsonl_path = cache_file_path.replace(".pkl", ".jsonl")
+					if os.path.exists(jsonl_path):
+						pass
+					elif os.path.exists(cache_file_path):
+						with open(cache_file_path, "rb") as f:
+							dataset = pickle.load(f)
+						save_jsonl(jsonl_path, dataset)
+					else:
+						total_examples = get_num_lines(dataset_path)
+						with open(dataset_path, "r", encoding="utf-8") as fin, open(jsonl_path, "w", encoding="utf-8") as fout:
+							for i, line in tqdm(enumerate(fin), desc=f"Preparing {export_name}: {hf_split_name}", total=total_examples):
+								example = json.loads(line)
+								# convert metadata to str
+								example["metadata"] = json.dumps(example["metadata"], ensure_ascii=False)
+								# transforms paths to full paths (for imgs) and text for htmls
+								for k in list(example.keys()):
+									if "raw" in k:
+										example.pop(k)
+										continue
+									if k.endswith("_path"):
+										new_key = k.replace("_path", "")
+										table_relative_path = example.pop(k)
+										example[new_key] = os.path.join(db["db_path"], table_relative_path)
+										if "html" in new_key:
+											example[new_key] = get_table(key=table_relative_path, out_format="html")
+								json.dump(example, fout, ensure_ascii=False, cls=NpEncoder)
+								fout.write('\n')
+							fout.flush()
 
-				# replace this with streaming from disk / db / S3 / whatever
-				def gen():
-					# example: read a jsonl file line-by-line (don't build a list)
-					with open(jsonl_path, "r", encoding="utf-8") as f:
-						for line in f:
-							# parse and yield a dict with the fields matching your `features`
-							yield json.loads(line)
-				#ds = Dataset.from_list(dataset, features=features)
-				ds = Dataset.from_generator(gen, features=features, split=hf_split_name)
-				create_repo(hf_repo_id, repo_type="dataset", private=True, token=True, exist_ok=True)
-				ds.push_to_hub(hf_repo_id, token=os.environ.get("HF_TOKEN"), private=True, split=hf_split_name, max_shard_size="5GB")
-				print(f"Uploaded! {hf_repo_id}:{hf_split_name}")
+					# replace this with streaming from disk / db / S3 / whatever
+					def gen():
+						problematic_ids = {'ent_link_test':{'3b317d0fadde48aee13772be341100be', '8e31b4187b7472ef6fea65bc454bfc3a', 'f2a22a9a9ce314f38c583c9e0afbeb17', '5bd82b278c47fcd423bce35bc5c7606f', '0d00b68fa8f65f9f627f73d0b96b3390', '8779e8e7bad3631c355665b9659bd135', '979d424358e350183a0bc307320ff254', 'fe67cb11dca52cf980c9692b13ab6fcc', '6ff5a1ba8759248658c649b69a4c3395', '4082823c524e70db3f971fb85ab121f9', 'dbd36b1f4f6a116252e71bf461bf8277', '72b3c04488f58c41ad33b05567d7c0bc', 'b7baf6c0e101aa8ff0d24984811631d8', 'f27e1dc6d2257f0bb5eb7a64b6ef296b', '999d9c48940d5b543797b2b692c6f1fe', 'd8a62a61782f82240f490aa4650c7c4d', '71cd4ede6128e7bf0a257f3701152304', '56a367827c50a24b37b835940d26ce56', '652db638a168f4675bdec17d44114b69', '543df7897647f9820a6d9e47e11bc56f', 'c8138ef6d3eecc99506485235d35983e', '08eb60171f1470681dd3505e7ecf0ede', '21e6372f2e09f14b198fe38a79085424', 'd87c60c69fbec417f50b1dd5f320cc51', '8cbb4eb5abf36a20780d133be9afe81e', '42bba3729988b4e77848e33478732615', '89c20a6a2d74289604fcf630e7093e0b', '03a6e358efc514b07fe1e7a3d882b568', 'fd6040f4e34e0d00eaf32df4260b399e', '2767e04c62a4f60ab1ef664955204306', '38d1501077bcf840819ff16731cb8fe2', 'fd0797d67ac8419d2baa435e2c179257', '2d636c1a98c4a6ebe57e086cec09c435', '76c9b63b65d0d4fd7be9793284cfad84', '904becaec64a3a82478e26f109ac14b0', 'debbb25c14903d65fc92304156ca7b40', 'd7a00c48e9e3e457e2fed3ad205858dc', 'a902e0effe4097cce4e76443e760cf94', '669912f6ba8c98079b8f6f98b5f80e73', '49b1df9c252ae9867eaeaaa891a0f60f', '4760903b79f308fa871a669101a4891c', '662f0e7717ed7a164f35c1d15563dbca', '29530b3f10b5e1f546615e55c2c099cb', 'a3c07fc9ddd30d04715e9bb1fc319734', '89f12306b3d8bc0da4b377c3cf81326d', 'd8a5cdafc504adf9e1a3a8ae7e2fcc65', '5492c978f84fec2f70c5d0b8e5094ed0', '18c2673104e0119509b065d2b5ac4452', 'fd4f907e0d6a70381183617f6ad2a31b', 'f4661361452f00b9c0fcae3af1b4d8e2', '9bd212609e3a6836a67d9d47b432daaf', '8240cc32eb7d1346649b64172e3bf5ea', '74f15920dc55d99570b868b0f9cf2804', 'f1529a1535b35d53a82b8206b2b2644f', '747ad4933eada5ff949d302615b35ec5', 'd23d3e5de7cd63fc4ccaf8b9a1eae2cf', 'db6d5210582e90fbf5ac9f92549103ad', 'a322cf6a4ad1cd9790e21b5c3eaf96cd', '21b47e1d3a3deda863aa65f0e33b1af4', 'e74d26560805dcd90d21712151051a10', 'a90c69e951da95adce96f7bbce7d2e13', 'd30b85037268a54ae17b153a37d175a8', '52e1052d5344833492e2baaa379942da', '68cfeaecd99c7ee0efbb619c3bcbcf2e', '41a1a6ecdc368315a158c1b2a89f728d', 'f1d4f7ed695d0d5d7732b33937d9d738', 'f9c35c28236557b95407017da3b00819', 'ac6e79559336601af0da84d56cf38c41', 'd46b72b0bd2336c7e97114cdc9990bf4', '93af8f6e30e5794fc9cd9f7914f966c8', 'd0528b3b6e294c94c2f883969f06f967', '6c076b0a35f822e911f5303d76f045f3', '22ea2e919218beaffd2b396f6de3618b', 'db8e08c423896abae06cdb92a3c9117c', '2f56f80f1c844f39c5bdf1c8030340d4', 'dde3658eaf97ace3e7a7c8e8608d0405', 'a689967c9cd61278389eb0fb0d4490da', 'ec3b49285a0480c8fe68096258f00e33', '0cf4ded73fa68f13e56958b42b596780', 'ca0dee14d49ea714b498294bb4c874ee', 'c4ae0a709cdb6f7f961e32be2e68cddd', 'cc427e3283c19bb931a2b6b8f003928c', 'ef43aa6dc9daad0bc02485a2041086b9', '06f3df71d08449d3e2025285b850146b', '80a9e694e37fff23e54621ee34cbd080', '0c803c9cc27eb5535903a38c6e671996', '540a309d061047473754ab9651ed3c1e', '09e150b9347a164efbbfe9aa34ede801', '3fdb29b0f365af07436ff905f1288c7d', 'e94c9fc75b8144a84d76d196ddb37b07', '8c153fc984f020dc99faed3568ec9653', '3aae9480ef9fffe8fa40709d0dc6b742', '2bba51e0c912f93567effd169b6bf15b', '2611c4f2f05ee36be7bec2b3cf57568c', 'ab129b975bceab832d45ea39f128d2ca', '47b97e4d659cf138ae93e9cf0fc2f522', '2179bbefc683e27295dfed39e6e80587', 'd7b52652619d0bdd1c48b90eddbbda34', '9d3095a3be5303d03866a4d8b4e76fab', '521fddf74290a25f1943dcf462c635de', 'b703d964a42c48f3df40869d4428702b', '4f01b520ee4e307e71d3f26cd3f6dcde', 'bb0b8bc617867da75e0ef25edc8de6fb', 'f07c7b0b12b546b625828df91fb285ca', '0cb411074e2881bcead3367fd46bb002', '0239d755a1ed6d28085188e9f97a9d20', 'c4c7873d9e8bfe9c5ad2bc68386001b1', 'b963c8c8451fa8fbeec91dcaa5cdfff5', '15ad34c000e954eb387d54393f431e63', 'b76455041c572286c814d3099c8e3f36', 'de6c9620820c2307dc9f9ada14b8a967', 'dfc959ae247ec43a9514124b82424ec0', '53bdc8f2e48e39d9a670415e5e3973fb', '4c214f9f900647d5b15adb42b61524f9', '16e118e75a8bbfbe6c86ebfb4f000457', 'b21baabf393b6fb96f162a370f742790', '17a610753ea7b1f398efcf4051471e99', '43e98ac68def101530da7fe52b97c12a', '2a623b7b5b7053fa2d4b0b4234fbc1a9', 'c3e226d8b008c56ff47775e362d10fb1', 'de61a514c2a82ca4661903da19d24387', '8b5f60984c6798e70b5708685b06496f', '1f8b5a59b3e10002cbccc46eb7379331', '83afc7faf674386d746e1e64fe6d6bbd', '2e5613e5b592301f397b60d75bb8e694', '30fd13363d65f3781e6d05ef95f65af1', '4316185169e278184b3f8292f903b05f', '9b2fd0d1e88e4711f87129df26be2990', 'c830ee8b90166ee24cb43c9f09d97c5e', '8c1798e9e69fbea18a89e9209ca43c5d', 'e596b271f57f416c75d780c184d737f4', 'fd46d459f086e66e2ef88fa3b914d52c', '04f283c3135fde6dbcdb657ce7274392', '1c82853d57b93c5472533bb644c5f256', '35a79acf84f86ba218972b18b9ec52a8', '2aa80365332b52cc59e21dca5b53ec8d', 'f050913bf4c789ef3f0d5096ce26ab88', 'a1d7b9225692c0dc45a255d42486a738', '67c7c9e81e4c829063ebc3538f42745e', 'fe8b3606171aee36a76e9ce99525de5a', '5fecb743ddf535bed35aa6c904548c8c', 'cae1b56b5439cc1a05571070d21a4df8', '32f8e04daa39f7fb27e34aad3bf928d2', '5799486649c56419a726c61dfd0f2dbf', '9cd9a8b4fab0d2b81e63b7638ed75e2b', '54c28a0d7c8e735c434fa623441960ad', '38cbc706a0b5ee4ee24072eaf70f319f', '370806d339ba7edc715b8431277f3ec9', '0734f906f921ece78a4bb235ebdfd3f3', 'ce8dc2b2b888462af200c12bb695d2b9', '672f442c279243a535481bd2c0a4808d', '7c82742cec78809d4d23dc7ab50aadef', '1f366e27cdee01798421c2bfda275454', '26a43f9fe94ddc0f60ecd3ef3f44f965', 'ae84ab04a8fa4d04a38fd7a7bab04716', '67487d4b1425e51c3d81eb25498f999e', 'f929c9bfa78c4d365a67aa023081a3f2', '345ed395e6778834fce804fee5ed2f2f', 'a54d8534c045b58e592c9f7bb003f540', '605ed9c5a9acf1107a862aa89e503d26', 'ab66b192d49c138c55817acf1a0111cf', '5e4752851741dea5ec1d5c3d6ea11858', '1dfedb18ae261dc466d63ddac464c2ef', '696ed9933f09d6ed2fd473e261b1d224', 'e075a1e2fad31b29ae48967cf06112c3', 'def48381872eb004dd1fa9c9040c7bf7', '1b600786012d91e3ec41392cb9605eeb', 'f272106d00cfbf5e61a9b590a12ad06c', 'b5d0fc3633bb46ae1d8bbb39ddb060a4', '2185ad24d6c445c14360e21e0b786577', '96b92e177c743bd88362eda2913e3132', '7880a7b368f9bffd2439daf350ca3cdf'}}
+						# example: read a jsonl file line-by-line (don't build a list)
+						with open(jsonl_path, "r", encoding="utf-8") as f:
+							for i, line in enumerate(f):
+								example = json.loads(line)
+								if example["example_id"] in problematic_ids.get(hf_split_name, {}):
+									continue
+								yield example
+					"""
+					def gen():
+						with open(jsonl_path, "r", encoding="utf-8") as f:
+							for line_num, line in enumerate(f, 1):
+								try:
+									example = json.loads(line)
+	
+									# Validate image exists and is readable
+									if "table_img" in example and example["table_img"]:
+										if not os.path.exists(example["table_img"]):
+											print(f"Skipping example at line {line_num} - {example['example_id']}: Image not found at {example['table_img']}")
+											continue
+	
+										try:
+											# Verify it's a valid/readable image file
+											with open(example["table_img"], 'rb') as img_f:
+												img_f.read(10)  # Just check if readable
+										except Exception as e:
+											print(f"Skipping example at line {line_num} - {example['example_id']}: Cannot read image - {e}")
+											continue
+	
+									yield example
+	
+								except Exception as e:
+									print(f"Skipping example at line {line_num}: Error parsing - {e}")
+									continue
+					"""
+					#ds = Dataset.from_list(dataset, features=features)
+					ds = Dataset.from_generator(gen, features=features, split=hf_split_name)
+
+					"""
+					for i in range(2000):
+						print(124720+i)
+						example = ds[124720+i]
+					"""
+					create_repo(hf_repo_id, repo_type="dataset", private=True, token=True, exist_ok=True)
+					ds.push_to_hub(hf_repo_id, token=os.environ.get("HF_TOKEN"), private=private_repo, split=hf_split_name, max_shard_size="5GB")
+					print(f"Uploaded! {hf_repo_id}:{hf_split_name}")
+				except Exception as e:
+					print("Could not upload")
 
 
 
@@ -1848,5 +1895,6 @@ if __name__ == '__main__':
 	#add_metadata_to_mmtab_tasks()
 
 	#convert_to_docstruct4m(["train", "dev", "test"], skip_no_img={'train':True, 'dev':True, 'test':True})
-	export_demeter(only_for_flavours=["Balanced-mix"], export_imgs=True, export_dir="/home/alonsoapp/Downloads/")
-	#upload_to_hf(only_for_datasets=["TABLET-Large", "TABLET-dev", "TABLET-test"], override_existing=True)
+	#export_demeter(only_for_flavours=["Unbalanced-mix"], skip_examples_in="Balanced-mix", export_imgs=True, export_dir="/home/alonsoapp/Downloads/")
+	#upload_to_hf(only_for_datasets=["TABLET-test"], only_for_tasks=["ent_link_test"], override_existing=False)
+	upload_to_hf(only_for_datasets=["TABLET-Large"], override_existing=True, private_repo=False)

@@ -7,7 +7,6 @@ import io
 import os
 import multiprocessing
 from itertools import repeat
-from tools.multithreading import starmap_with_kwargs
 from sacrebleu import corpus_bleu
 
 from selenium.webdriver.firefox.webdriver import WebDriver

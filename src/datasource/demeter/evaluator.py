@@ -1,7 +1,9 @@
 import glob
 import json
 import os.path
+import random
 import re
+import shutil
 from collections import defaultdict
 from pathlib import Path
 
@@ -16,6 +18,8 @@ from typing import Dict, Any, Tuple, List
 import ast
 
 from datasource.dataset_loader import datasets_utils_factory, load_dataset
+from datasource.demeter.resource_dao import get_db, get_key
+from datasource.tablet_bench.utils import SKIP_IDS
 from datasource.utils import load_jsonl, reindex_by, save_jsonl
 from datasource.totto import utils as totto_utils
 from datasource.table_instruct import utils as tabins_utils
@@ -33,10 +37,14 @@ from datasource.tatqa import utils as tatqa_utils
 from datasource.wikibio import utils as wikibio_utils
 from datasource.tabmwp import utils as tabmwp_utils
 from datasource.infotabs import utils as infotabs_utils
+from datasource.tablet_bench import utils as tabletbench_utils
 
 from tools.significance import create_model_dataframe
 
 from tools.teds import TEDS
+from tools.utils import bin_by_equal_mass_log, save_pkl, load_pkl, get_bin_limits, assign_to_bins
+from tools.visual_complexity_analysis import plot_model_performance, generate_vc_manifest, \
+	update_image_presence_score, PLOT_MODEL_CONFIG
 
 
 def extract_json_answer_old(text):
@@ -336,10 +344,33 @@ def calc_score(task:str, references:list, predictions:list):
 	else:
 		return {"score": score, "nonbinary_scores": nonbinary_scores}
 
+def merge_nested_dicts(a: dict, b: dict) -> dict:
+	result = {}
 
-def run(pred_dir:str="out/predictions/dev", exclude_img_sources:list=None):
+	# First, copy everything from a
+	for k, v in a.items():
+		result[k] = v.copy()
+
+	# Now merge in b
+	for k, v in b.items():
+		if k not in result:
+			# No conflict, insert as is
+			result[k] = v.copy()
+		else:
+			# Key exists in both → merge second level
+			for inner_k, inner_v in v.items():
+				if inner_k in result[k]:
+					raise ValueError(
+						f"Key collision at ({k!r}, {inner_k!r})"
+					)
+				result[k][inner_k] = inner_v
+
+	return result
+
+def run(pred_dir:str="out/predictions/dev", exclude_img_sources:list=None, column_order:list=None, table_img_id_whitelist:set=None, example_id_whitelist:set=None, table_img_id_task_whitelist:Dict=None, print_table:bool=True):
 	directory_path = Path(pred_dir)
 	report = defaultdict(lambda: defaultdict(lambda: defaultdict(dict)))
+	result_dfs = []
 	for pred_path in tqdm(list(directory_path.glob('*.jsonl'))):
 		pred_file_name = os.path.basename(pred_path)
 		split = "test" if "_test_" in pred_file_name else "dev"
@@ -349,10 +380,17 @@ def run(pred_dir:str="out/predictions/dev", exclude_img_sources:list=None):
 		model = pred_dataset[0]["model"]
 		references = []
 		predictions = []
+		evaluated_examples = []
 		if split == "test" and task in {"totto", "hybridqa"}:
-			continue # We don't have totto's ground truth. We need to incorporate the answers to HybridQA from https://raw.githubusercontent.com/wenhuchen/HybridQA/refs/heads/master/test_answers.json
+			continue # We don't have totto's ground truth.
 		for example in pred_dataset:
 			if exclude_img_sources is not None and example['img_source'] in exclude_img_sources:
+				continue
+			if table_img_id_whitelist is not None and example["table_id"] not in table_img_id_whitelist:
+				continue
+			if example_id_whitelist is not None and example["example_id"] not in example_id_whitelist:
+				continue
+			if table_img_id_task_whitelist is not None and (task not in table_img_id_task_whitelist or example["table_id"] not in table_img_id_task_whitelist[task]):
 				continue
 			if task in ["Rotowire", "table_recognition"] or ("MMTab" in dataset_flavour and task in {totto_utils.DATASET_NAME.lower(), "Rotowire", wikibio_utils.DATASET_NAME.lower(), fetaqa_utils.DATASET_NAME.lower()}):
 				# MMTab does not ask the model to output in JSON the answers that are evaluated with BLEU
@@ -363,15 +401,31 @@ def run(pred_dir:str="out/predictions/dev", exclude_img_sources:list=None):
 				pred = extract_json_answer(example["prediction"])
 				pred = pred if pred != '' else example["prediction"]
 				predictions.append(pred)
-		if len(references) > 0 and len(predictions) > 0:
+				evaluated_examples.append(example)
+		if len(references) > 5 and len(predictions) > 5:
 			report[dataset_flavour][task][model] = calc_score(task, references, predictions)
+			#print(model)
+			#print_columns([e["example_id"] for e in evaluated_examples], references, predictions)
+	# Merge Balanced. Over time, having two codebases to perform inference and evaluation has lead to a mess on naming
+	merged_report = defaultdict(lambda: defaultdict(lambda: defaultdict(dict)))
 	for key, value in report.items():
-		print(key)
+		if "Balanced" in key:
+			merged_report["Balanced"] = merge_nested_dicts(merged_report["Balanced"], value)
+		else:
+			merged_report[key] = value
+	report = merged_report
+	for key, value in report.items():
 		df = create_model_dataframe(report[key])
-		print(df.to_markdown())
+		if column_order is not None:
+			valid_order = [col for col in column_order if col in df.columns]
+			df = df[valid_order + [col for col in df.columns if col not in valid_order]]
+		if print_table:
+			print(key)
+			print(df.to_markdown())
+		result_dfs.append(df)
 		#print(df.to_latex())
 	#print(report)
-
+	return result_dfs
 
 def old_create_model_dataframe(data: dict) -> pd.DataFrame:
 	"""
@@ -613,8 +667,184 @@ def old_2_create_model_dataframe(data: Dict[str, Dict[str, Dict[str, Any]]],
 
 	return df_formatted
 
+def grouping_fn(ex, img_groups, key):
+	for g, rang in img_groups.items():
+		if rang[0] <= ex['visual_data'][key] <= rang[1]:
+			return g
+	raise ValueError("Value out of group ranges")
 
+def new_grouping_fn(ex, min_score, bin_width, num_bins, key):
+	val = ex['visual_data'][key]
+	bin_idx = int((val - min_score) / bin_width)
+	if bin_idx >= num_bins:  # Handle edge case for max value
+		bin_idx = num_bins - 1
+	return bin_idx
 
+def easy_bins(all_scores, bins=20):
+	n = len(all_scores)
+	min_score = min(all_scores)
+	max_score = max(all_scores)
+	num_bins = min(bins, n)  # 20 looks promising
+	return (max_score - min_score) / num_bins
+
+def print_visual_feature_analysis_global(num_bins:int=20):
+	cache_path = "./out/cache/grouped_dfs.pkl"
+	scores_cache_path = "./out/cache/scores.pkl"
+	if os.path.isfile(cache_path) and os.path.isfile(scores_cache_path) and False:
+		grouped_dfs = load_pkl(cache_path)
+		all_scores = load_pkl(scores_cache_path)
+		#plot_model_performance(grouped_dfs, distribution_values=all_scores, num_bins=num_bins, log_scale_dist=False)
+		plot_model_performance(grouped_dfs, distribution_values=None, num_bins=num_bins, log_scale_dist=False, only_for_tasks=["totto", "fetaqa", "hitab", "tabmwp"])
+		return
+	man_features = generate_vc_manifest()
+	man_features = [man for man in man_features if man["visual_data"] is not None]
+	idx_man_features = reindex_by(man_features, new_index_key="demeter_table_id", append_duplicates=False)
+	# img grouping was made analysing the log scale bins of the histogram
+	# idx_img_man_f = reindex_by(man_features, key_factory_fn=lambda a: a['visual_data']['image_count'])
+	# hist_imgs_in_tables = {k:len(v) for k,v in idx_img_man_f.items()}
+	# hist_imgs_in_tables_no_zero = {k:v for k,v in hist_imgs_in_tables.items() if k != 0}
+	#bin_by_equal_mass_log(hist_imgs_in_tables_no_zero)
+	#key = "image_count"
+	#range_groups = {1: (0,0), 2: (1,2), 3: (3,5), 4: (6,12), 5: (13,29), 6: (30,69), 7: (70, np.inf)}
+
+	# bg_colur
+	#key = "complexity_score"
+	#idx_img_man_f = reindex_by(man_features, key_factory_fn=lambda a: a['visual_data'][key])
+	#hist_colors_in_tables = {k: len(v) for k, v in idx_img_man_f.items()}
+	#bins = bin_by_equal_mass_log(hist_colors_in_tables)
+	#range_groups = {i + 1: a[0] for i, a in enumerate(bins)}
+	#grouped_man_f = reindex_by(man_features, key_factory_fn=lambda a: grouping_fn(a, range_groups, key))
+	#grouped_whitelist = {g: {man['demeter_table_id'] for man in l} for g, l in grouped_man_f.items()}
+
+	# Apply patch
+	#for man in tqdm(man_features, desc="Applying score patch"):
+	#	man["visual_data"] = update_image_presence_score(man["visual_data"])
+
+	pred_dir = "out/predictions/table_3_visual_analysis/"
+	"""
+	pred_dir_table_ids = []
+	for pred_path in tqdm(list(Path(pred_dir).glob('*.jsonl')), desc="Building scores"):
+		pred_dataset = load_jsonl(str(pred_path), indexed=True, id_key_name="table_id")
+		pred_dir_table_ids.extend(list(pred_dataset.keys()))
+	pred_dir_table_ids = list(set(pred_dir_table_ids))
+	"""
+
+	key = "complexity_score"
+	all_scores = [man["visual_data"][key] for man in man_features if man['seed_dataset'] != turl_utils.DATASET_NAME]
+	#all_scores = [idx_man_features[table_id]["visual_data"][key] for table_id in pred_dir_table_ids if table_id in idx_man_features]
+	#save_pkl(scores_cache_path, all_scores)
+	n = len(all_scores)
+	min_score = min(all_scores)
+	max_score = max(all_scores)
+	num_bins = min(20, n)
+	bin_width = (max_score - min_score) / num_bins
+	grouped_man_f = reindex_by(man_features, key_factory_fn=lambda ex: new_grouping_fn(ex, min_score, bin_width, num_bins, key))
+	grouped_whitelist = {g: {man['demeter_table_id'] for man in l} for g, l in grouped_man_f.items()}
+
+	# Export sample
+	"""
+	grouped_man = {g: l for g, l in grouped_man_f.items()}
+	with get_db() as db:
+		for g, mans in grouped_man.items():
+			# remove infoboxes
+			mans = [man for man in mans if man["seed_dataset"] not in [infotabs_utils.DATASET_NAME, wikibio_utils.DATASET_NAME] and man["visual_data"] is not None]
+			sample = random.sample(mans, min(50, len(mans)))
+			for man in sample:
+				img_path = os.path.join(db['db_path'], get_key(demeter_table_id=man['demeter_table_id'], seed_dataset=man['seed_dataset'], db=db))
+				os.makedirs(f"out/vc_legend/{g}", exist_ok=True)
+				shutil.copy(img_path, f"out/vc_legend/{g}/{os.path.basename(img_path)}")
+	"""
+	grouped_dfs = {}
+	for g, whitelist in grouped_whitelist.items():
+		df_list = run(pred_dir=pred_dir, table_img_id_whitelist= whitelist)
+		if len(df_list) > 0:
+			df_combined = df_list[0]
+			for i in range(1,len(df_list)):
+				df_combined = df_combined.join(df_list[i])
+			grouped_dfs[g] = df_combined.reset_index().rename(columns={'index': 'model'})
+	#save_pkl("./out/cache/grouped_dfs.pkl", grouped_dfs)
+	plot_model_performance(grouped_dfs, distribution_values=all_scores, num_bins=num_bins, log_scale_dist=False)
+
+def print_visual_feature_analysis_per_task():
+	man_features = generate_vc_manifest()
+	man_features = [man for man in man_features if man["visual_data"] is not None]
+
+	pred_dir = "out/predictions/table_3_visual_analysis/"
+	key = "complexity_score"
+	img_score_pairs = {man["demeter_table_id"]: man["visual_data"][key] for man in man_features}
+	bins = 10
+
+	directory_path = Path(pred_dir)
+	groups_per_task = {g: {} for g in range(bins)}
+	processed_tasks = []
+	for pred_path in tqdm(list(directory_path.glob('*.jsonl'))):
+		task = str(pred_path).split("_QwenQwen")[0].split("_")[-1]
+		if task in processed_tasks:
+			continue
+		dataset = load_jsonl(str(pred_path), indexed=True, id_key_name="table_id")
+		if None in dataset:
+			continue
+		all_task_scores = [img_score_pairs[table_id] for table_id in dataset.keys() if table_id in img_score_pairs]
+		min_score = min(all_task_scores)
+		bin_width = easy_bins(all_task_scores, bins)
+		groups = {g: [] for g in range(bins)}
+		for img_id in dataset.keys():
+			if img_id not in img_score_pairs:
+				continue
+			g = int((img_score_pairs[img_id] - min_score) / bin_width)
+			if g >= bins:  # Handle edge case for max value
+				g = bins - 1
+			groups[g].append(img_id)
+		for g, ids in groups.items():
+			if len(ids) == 0:
+				groups.pop(g)
+			else:
+				task = task if task != "tatqa" else "tat-qa"
+				groups_per_task[g][task] = set(ids)
+		processed_tasks.append(task)
+
+	grouped_dfs = {}
+	for g, task_whitelist in groups_per_task.items():
+		df_list = run(pred_dir=pred_dir, table_img_id_task_whitelist= task_whitelist)
+		if len(df_list) > 0:
+			df_combined = df_list[0]
+			for i in range(1,len(df_list)):
+				df_combined = df_combined.join(df_list[i])
+			grouped_dfs[g] = df_combined.reset_index().rename(columns={'index': 'model'})
+	plot_model_performance(grouped_dfs)
+
+def print_table_2():
+	# TABLE 2
+	print("Table 2 - org")
+	run(pred_dir="out/predictions/table_2/org", exclude_img_sources=['MMTab', 'seed_render'], column_order=["wikibio", "totto", "wikitq", "tabmwp", "hitab", "tabfact", "fetaqa", "tat-qa"])
+	run(pred_dir="out/predictions/table_2/org/tat-qa", column_order=["wikibio", "totto", "wikitq", "tabmwp", "hitab", "tabfact", "fetaqa", "tat-qa"])
+	print("Table 2 - synth")
+	run(pred_dir="out/predictions/table_2/synth", exclude_img_sources=['TABMWP', 'wikipedia'], column_order=["wikibio", "totto", "wikitq", "tabmwp", "hitab", "tabfact", "fetaqa", "tat-qa"])
+
+def print_table_3():
+	run(pred_dir="out/predictions/table_3/", column_order=["wikibio", "totto", "wikitq", "tabmwp", "hitab", "tabfact", "fetaqa", "tat-qa"])  # img_sources=['TABMWP', 'wikipedia']) # All: ['MMTab', 'seed_render', 'TABMWP', 'wikipedia'] Original = ['TABMWP', 'wikipedia']
+
+def print_table_gemma():
+	run(pred_dir="out/predictions/gemma3/", column_order=["wikibio", "totto", "wikitq", "tabmwp", "hitab", "tabfact", "fetaqa", "tat-qa", "infotabs", "tabmcq", "ait-qa", "pubhealthtab", "hybridqa", "table_recognition"])  # img_sources=['TABMWP', 'wikipedia']) # All: ['MMTab', 'seed_render', 'TABMWP', 'wikipedia'] Original = ['TABMWP', 'wikipedia']
+
+def print_table_others():
+	run(pred_dir="out/predictions/table_others/", column_order=["wikibio", "totto", "wikitq", "tabmwp", "hitab", "tabfact", "fetaqa", "tat-qa", "infotabs", "tabmcq", "ait-qa", "pubhealthtab", "hybridqa", "table_recognition"])
+
+def print_table_tabletbench():
+	run(pred_dir="out/predictions/tabletbench/")  # img_sources=['TABMWP', 'wikipedia']) # All: ['MMTab', 'seed_render', 'TABMWP', 'wikipedia'] Original = ['TABMWP', 'wikipedia']
+	# Analysis
+	#tabletbench_analysis(pred_dir="out/predictions/tabletbench_wikitq/", metadata_key="categories")
+	#tabletbench_analysis(pred_dir="out/predictions/tabletbench_wikitq/", metadata_key="img_size")
+	#tabletbench_analysis(pred_dir="out/predictions/tabletbench_wikitq/", metadata_key="old_category")
+	#tabletbench_analysis(pred_dir="out/predictions/tabletbench_wikitq/", metadata_key="lvl")
+
+def print_table_tabletbench_no_visual():
+	run(pred_dir="out/predictions/tabletbench_wikitq/tabletbench_no_visual/")  # img_sources=['TABMWP', 'wikipedia']) # All: ['MMTab', 'seed_render', 'TABMWP', 'wikipedia'] Original = ['TABMWP', 'wikipedia']
+	# Analysis
+	#tabletbench_analysis(pred_dir="out/predictions/tabletbench_wikitq/tabletbench_no_visual/", metadata_key="categories")
+	#tabletbench_analysis(pred_dir="out/predictions/tabletbench_wikitq/", metadata_key="img_size")
+	#tabletbench_analysis(pred_dir="out/predictions/tabletbench_wikitq/", metadata_key="old_category")
+	#tabletbench_analysis(pred_dir="out/predictions/tabletbench_wikitq/", metadata_key="lvl")
 
 if __name__ == '__main__':
 	#run(eval_files_dir="predictions/stage1.dem2_v1")
@@ -627,4 +857,14 @@ if __name__ == '__main__':
 	#run(pred_dir="out/predictions/totto_dev/", exclude_img_sources=['wikipedia'])#img_sources=['TABMWP', 'wikipedia']) # All: ['MMTab', 'seed_render', 'TABMWP', 'wikipedia'] Original = ['TABMWP', 'wikipedia']
 
 
-	run(pred_dir="out/predictions/table_3/")#img_sources=['TABMWP', 'wikipedia']) # All: ['MMTab', 'seed_render', 'TABMWP', 'wikipedia'] Original = ['TABMWP', 'wikipedia']
+	#run(pred_dir="out/predictions/table_3/")#img_sources=['TABMWP', 'wikipedia']) # All: ['MMTab', 'seed_render', 'TABMWP', 'wikipedia'] Original = ['TABMWP', 'wikipedia']
+	# TABLE 2
+	#print_table_2()
+	#print_table_3()
+	#run(pred_dir="out/predictions/table_2_visual_analysis/")#img_sources=['TABMWP', 'wikipedia']) # All: ['MMTab', 'seed_render', 'TABMWP', 'wikipedia'] Original = ['TABMWP', 'wikipedia']
+	#print_visual_feature_analysis_global()
+	#print_table_gemma()
+	print_table_tabletbench()
+	#print_table_tabletbench_no_visual()
+	#reduce("out/predictions/tabletbench_wikitq/")
+	#print_table_others()

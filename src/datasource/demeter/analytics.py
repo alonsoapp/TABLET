@@ -42,6 +42,9 @@ from datasource.utils import load_json, save_jsonl, save_json
 
 from collections import Counter
 
+from tools.visual_complexity_analysis import compute_table_complexity_score
+
+
 def calc_demeter_tok_len(dem_flavour:str=None, base_model:str = "Qwen/Qwen2.5-VL-7B-Instruct", split:str = "train", stage:str = "all", force_run:bool = False):
 	cache_file_path = os.path.join(CACHE_PATH, f"dem_tok_len_{dem_flavour}_{split}.jsonl")
 	results = json.load(open(cache_file_path)) if not force_run and os.path.isfile(cache_file_path) else {}
@@ -1695,6 +1698,59 @@ def wiki_htmls_with_at_least_one_img():
 	print(f"Errors: {len(errors)}")
 	save_json("./out/count_img_errors.json", errors)
 
+def wiki_htmls_with_forumlas():
+	manifest = load_jsonl(MANIFEST_PATH, indexed=True, id_key_name="img_source")
+	wiki_man = manifest["wikipedia"]
+	total = 0
+	tables_with_forumlas = 0
+	errors = []
+	with get_db() as db:
+		for man in tqdm(wiki_man, total=len(wiki_man)):
+			try:
+				if table_exists(demeter_table_id=man["demeter_table_id"], seed_dataset=man["seed_dataset"], table_type="html", db=db):
+					html = get_table(demeter_table_id=man["demeter_table_id"], seed_dataset=man["seed_dataset"], table_type="html", db=db, out_format="html")
+					formulas  = count_formulas(html)
+					total += formulas
+					tables_with_forumlas += 1 if formulas > 0 else 0
+			except Exception:
+				errors.append(man["demeter_table_id"])
+	print(f"Total: {total}/{len(wiki_man)}")
+	print(f"Tables with: {tables_with_forumlas}/{len(wiki_man)}")
+	print(f"Errors: {len(errors)}")
+	save_json("./out/count_img_errors.json", errors)
+
+class FormulaCounter(HTMLParser):
+	"""HTML parser that counts <math> tags and other formula indicators."""
+
+	def __init__(self):
+		super().__init__()
+		self.math_tags = 0
+		self.in_math_tag = False
+
+	def handle_starttag(self, tag, attrs):
+		if tag == 'math':
+			self.math_tags += 1
+			self.in_math_tag = True
+
+	def handle_endtag(self, tag):
+		if tag == 'math':
+			self.in_math_tag = False
+
+
+def count_formulas(html_string):
+	"""
+	Count the number of formulas in an HTML string.
+
+	Args:
+		html_string (str): HTML content as a string
+
+	Returns:
+		int: Number of formulas found (counts <math> tags)
+	"""
+	parser = FormulaCounter()
+	parser.feed(html_string)
+	return parser.math_tags
+
 def experiments_dataset_stats(include_splits=("train",)):
 	datasets = {
 		"\\datasetsmall":{ "path": "data/Demeter/exports/Balanced-mix/", "keep-out":["hybridqa", "infotabs", "table_recognition", "col_type", "ent_link", "rel_extraction"]},
@@ -1893,15 +1949,17 @@ if __name__ == '__main__':
 	#count_demeter_examples("Unbalanced-original")
 	#count_demeter_examples("Balanced-mix")
 	#count_demeter_examples("Balanced-mix", ["col_type", "ent_link", "rel_extraction"])
-	count_demeter_examples("Unbalanced-mix")
+	#count_demeter_examples("Unbalanced-mix")
 	#add_split_to_demeter()
 	#find_all_small_images()
 	#count_all_src_datasets("Unbalanced-mix")
 	#examplewise_img_source("Unbalanced-mix")
 	#imgwise_img_source()
 	#selenium_info()
-	#mix_org_degradation()
+	mix_org_degradation()
 	#wiki_htmls_with_at_least_one_img()
+	#wiki_htmls_with_forumlas()
 	#experiments_dataset_stats()
 	#total_diff_mmtab_demeter()
 	#task_examples_paper()
+	pass

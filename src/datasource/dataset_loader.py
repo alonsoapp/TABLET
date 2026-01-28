@@ -19,6 +19,7 @@ from datasource.tabmwp import utils as tabmwp_utils
 from datasource.infotabs import utils as infotabs_utils
 from datasource.wikibio import utils as wikibio_utils
 from datasource.statcan import utils as statcan_utils
+from datasource.tablet_bench import utils as tabletbench_utils
 from datasource.nsf import utils as nsf_utils
 from tqdm import tqdm
 
@@ -126,6 +127,9 @@ def load_dataset(dataset_name: str, split: Optional[str], variant: Optional[str]
 		if not os.path.isfile(path):
 			dataset = wikibio_utils.build_merged_dataset(split=split)
 			save_jsonl(path, dataset)
+	elif dataset_name == tabletbench_utils.DATASET_NAME:
+		path = tabletbench_utils.get_path(split, variant)
+		id_key_name = tabletbench_utils.get_id_key_name()
 	else:
 		raise Exception(f"Dataset '{dataset_name}' not supported.")
 	file_ext = path.split(".")[-1]

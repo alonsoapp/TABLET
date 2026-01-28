@@ -1,5 +1,6 @@
 import html
 import os
+import pickle
 import re
 from itertools import zip_longest
 
@@ -328,3 +329,244 @@ def find_index(string:str, substring:str):
 		raise ValueError(f"Substring '{substring}' not found in '{string}'")
 	end = start + len(substring)
 	return [start, end]
+
+
+def bin_by_equal_mass_log(data, num_bins=10):
+	"""
+	Bin dictionary keys into groups with approximately equal total mass (values).
+	Bins are created on a logarithmic scale.
+
+	Args:
+		data: Dictionary with numeric keys and values
+		num_bins: Number of bins to create (default: 10)
+
+	Returns:
+		List of tuples: [(bin_range, total_mass, keys_in_bin), ...]
+	"""
+	# Sort items by key
+	sorted_items = sorted(data.items())
+
+	# Calculate total mass and target mass per bin
+	total_mass = sum(data.values())
+	target_mass_per_bin = total_mass / num_bins
+
+	# Get min and max keys (excluding 0 for log scale)
+	keys = [k for k in data.keys() if k > 0]
+	if not keys:
+		return []
+
+	min_key = min(keys)
+	max_key = max(keys)
+
+	# Create logarithmic bin boundaries
+	log_min = math.log10(min_key) if min_key > 0 else 0
+	log_max = math.log10(max_key)
+	log_step = (log_max - log_min) / num_bins
+
+	# Generate bin edges on log scale
+	bin_edges = [10 ** (log_min + i * log_step) for i in range(num_bins + 1)]
+	bin_edges[0] = 0  # Include 0 in the first bin
+	bin_edges[-1] = float('inf')  # Ensure last bin captures everything
+
+	# Assign items to bins and calculate mass
+	bins = []
+	for i in range(num_bins):
+		lower = bin_edges[i]
+		upper = bin_edges[i + 1]
+
+		# Find items in this bin range
+		bin_items = [(k, v) for k, v in sorted_items if lower <= k < upper]
+
+		if bin_items:
+			bin_keys = [k for k, v in bin_items]
+			bin_mass = sum(v for k, v in bin_items)
+			bin_range = (min(bin_keys), max(bin_keys))
+			bins.append((bin_range, bin_mass, bin_keys))
+
+	return bins
+
+
+def get_bin_limits(data: list[int], num_bins: int, log_scale: bool = False) -> list[tuple[float, float]]:
+	"""
+	Calculate bin limits to separate a list of integers into bins.
+
+	Parameters:
+	-----------
+	data : list[int]
+		List of integers to be binned
+	num_bins : int
+		Number of bins to create
+	log_scale : bool, optional
+		If True, use logarithmic scaling for bin limits. Default is False (linear scaling)
+
+	Returns:
+	--------
+	list[tuple[float, float]]
+		List of tuples where each tuple contains (lower_limit, upper_limit) for each bin
+
+	Examples:
+	---------
+	get_bin_limits([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 3)
+	[(1.0, 4.0), (4.0, 7.0), (7.0, 10.0)]
+	"""
+	if not data:
+		return []
+
+	if num_bins <= 0:
+		raise ValueError("Number of bins must be positive")
+
+	min_val = min(data)
+	max_val = max(data)
+
+	if min_val == max_val:
+		return [(float(min_val), float(max_val))]
+
+	bin_limits = []
+
+	if log_scale:
+		if min_val <= 0:
+			raise ValueError("Log scale requires all values to be positive")
+
+		import math
+		log_min = math.log10(min_val)
+		log_max = math.log10(max_val)
+		log_step = (log_max - log_min) / num_bins
+
+		for i in range(num_bins):
+			lower = 10 ** (log_min + i * log_step)
+			upper = 10 ** (log_min + (i + 1) * log_step)
+			bin_limits.append((lower, upper))
+	else:
+		# Linear scale
+		step = (max_val - min_val) / num_bins
+
+		for i in range(num_bins):
+			lower = min_val + i * step
+			upper = min_val + (i + 1) * step
+			bin_limits.append((lower, upper))
+
+	return bin_limits
+
+
+def assign_to_bins(data: list[int], bin_limits: list[tuple[float, float]]) -> list[int]:
+	"""
+	Assign each value in data to its corresponding bin.
+
+	Parameters:
+	-----------
+	data : list[int]
+		List of integers to be assigned to bins
+	bin_limits : list[tuple[float, float]]
+		List of (lower_limit, upper_limit) tuples for each bin
+
+	Returns:
+	--------
+	list[int]
+		List of bin indices (0-based) corresponding to each value in data
+
+	Examples:
+	---------
+	bin_limits = [(1.0, 4.0), (4.0, 7.0), (7.0, 10.0)]
+	assign_to_bins([1, 3, 5, 7, 9], bin_limits)
+	[0, 0, 1, 2, 2]
+	"""
+	bin_assignments = []
+
+	for value in data:
+		assigned = False
+		for bin_idx, (lower, upper) in enumerate(bin_limits):
+			# For the last bin, include the upper boundary
+			if bin_idx == len(bin_limits) - 1:
+				if lower <= value <= upper:
+					bin_assignments.append(bin_idx)
+					assigned = True
+					break
+			else:
+				# For other bins, exclude the upper boundary
+				if lower <= value < upper:
+					bin_assignments.append(bin_idx)
+					assigned = True
+					break
+
+		if not assigned:
+			# Value is outside all bins - assign to closest
+			if value < bin_limits[0][0]:
+				bin_assignments.append(0)
+			else:
+				bin_assignments.append(len(bin_limits) - 1)
+
+	return bin_assignments
+
+
+def print_distribution(values, num_bins:int = 10):
+	"""
+	Print the distribution of float values in a list.
+	Example:
+	test_data = [1.2, 3.4, 2.1, 5.6, 3.2, 4.5, 2.8, 3.9, 4.1, 2.5,
+				 3.7, 4.8, 2.3, 3.1, 4.2, 5.1, 2.9, 3.5, 4.6, 3.3]
+
+	print_distribution(test_data)
+
+	Args:
+		values: List of float values
+	"""
+	if not values:
+		print("Empty list - no distribution to display")
+		return
+
+	# Basic statistics
+	n = len(values)
+	min_val = min(values)
+	max_val = max(values)
+	mean = sum(values) / n
+	sorted_vals = sorted(values)
+	median = sorted_vals[n // 2] if n % 2 == 1 else (sorted_vals[n // 2 - 1] + sorted_vals[n // 2]) / 2
+
+	print(f"Distribution Summary")
+	print(f"{'=' * 50}")
+	print(f"Count:   {n}")
+	print(f"Min:     {min_val:.2f}")
+	print(f"Max:     {max_val:.2f}")
+	print(f"Mean:    {mean:.2f}")
+	print(f"Median:  {median:.2f}")
+	print(f"\nHistogram:")
+	print(f"{'-' * 50}")
+
+	# Create histogram bins
+	num_bins = min(num_bins, n)  # Use up to 10 bins
+	if max_val == min_val:
+		print(f"All values are {min_val:.2f}")
+		return
+
+	bin_width = (max_val - min_val) / num_bins
+	bins = [0] * num_bins
+
+	# Count values in each bin
+	for val in values:
+		bin_idx = int((val - min_val) / bin_width)
+		if bin_idx >= num_bins:  # Handle edge case for max value
+			bin_idx = num_bins - 1
+		bins[bin_idx] += 1
+
+	# Find max count for scaling
+	max_count = max(bins)
+	bar_width = 40
+
+	# Print histogram
+	for i, count in enumerate(bins):
+		bin_start = min_val + i * bin_width
+		bin_end = bin_start + bin_width
+		bar_length = int((count / max_count) * bar_width) if max_count > 0 else 0
+		bar = '█' * bar_length
+		print(f"{bin_start:7.2f} - {bin_end:7.2f} | {bar} {count}")
+
+# Pickle
+def save_pkl(path: str, data) -> None:
+	os.makedirs(os.path.dirname(path), exist_ok=True)
+	with open(path, "wb") as f:
+		pickle.dump(data, f, protocol=pickle.HIGHEST_PROTOCOL)
+
+
+def load_pkl(path: str):
+	with open(path, "rb") as f:
+		return pickle.load(f)
