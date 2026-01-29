@@ -22,7 +22,7 @@ You can access all dataset versions on 🤗 [HuggingFace](https://huggingface.co
    pip install -r requirements.txt
    export PYTHONPATH="$PWD/src"
    ```
-2. **Download the `data` folder**  
+2. **Download `data` folder**  
 [Download](https://drive.google.com/file/d/1_hLDNaFZgr7V0XKe-VQ8OIq2539wnz81/view) its contents and extract them into `./data/`.
 
 3. **Download auxiliary files**  
@@ -30,7 +30,7 @@ You can access all dataset versions on 🤗 [HuggingFace](https://huggingface.co
 Doing so will speed up execution, as regenerating them can take several days and may yield slightly different results (because it requires web crawling and resources may not be available anymore).
 The most important file is `table_manifest.jsonl`, which lists all tables in the dataset, their sources, and associated Wikipedia identifiers. A version of this manifest including the visual complexity score for each table can also be downloaded [here](https://drive.google.com/file/d/14nAr4CMdNickczx_PGOvgBsuaupbT804/view).
 
-4. **Download the table resources (optional)**  
+4. **Download table resources (optional)**  
 If you want to dive deeper into the functions in this repository it would be **very** handy if you [download](https://huggingface.co/datasets/alonsoapp/TABLET-tables) all table files. Once downloaded, you can place the `tables` folder under `./resources/` at the root of this project or put it on a separate location (e.g. a high capacity drive). 
 The project `resource_dao.py` will try finding the tables in `TABLET/resources/tables/` but if you decide string the tables somewhere else you need to specify this path in the env variable `TABLET_RESOURCES`.
 ```
@@ -118,7 +118,7 @@ Check:
 > **Note:** The internal project name was _Demeter_. Any reference to "Demeter" in the code refers to the TABLET dataset. 
 
 ## Reproducing Results 
-1. [Download](https://drive.google.com/file/d/1zQjw9L_kKvMbMdkqGwY_pUiwGvMV5OXh/view) the model predictions and extract them into ``./out/predictions``. 
+1. [Download](https://drive.google.com/file/d/185FsXNr0PzeKc9hZL1t6V5gL9A_mDwsx/view) model predictions and extract them into ``./out/predictions``. 
 2. Run the evaluation script to reproduce the results in the paper (comment any function in ``__main__`` to avoid especific evaluations): 
 ```
 python datasource/demeter/evaluator.py
