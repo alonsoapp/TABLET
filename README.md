@@ -144,20 +144,20 @@ TABLET is a meta-dataset aggregating 14 existing table understanding datasets. E
 
 | Subset | Source license | Notes |
 |---|---|---|
-| [TURL](https://github.com/sunlab-osu/TURL) (Deng et al., 2020) | [Apache 2.0](https://github.com/sunlab-osu/TURL/blob/master/LICENSE) | Tables originate from Wikipedia (CC BY-SA 3.0). |
-| [ToTTo](https://github.com/google-research-datasets/ToTTo) (Parikh et al., 2020) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | ShareAlike: this subset is redistributed under CC BY-SA 3.0. |
-| [TabFact](https://github.com/wenhuchen/Table-Fact-Checking) (Chen et al., 2020a) | [MIT](https://github.com/wenhuchen/Table-Fact-Checking/blob/master/LICENSE) | Tables originate from Wikipedia (CC BY-SA 3.0). |
-| [WikiTableQuestions](https://github.com/ppasupat/WikiTableQuestions) (Pasupat & Liang, 2015) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | ShareAlike: this subset is redistributed under CC BY-SA 4.0. |
-| [HybridQA](https://github.com/wenhuchen/HybridQA) (Chen et al., 2020b) | [MIT](https://github.com/wenhuchen/HybridQA/blob/master/LICENSE) | Tables and passages originate from Wikipedia (CC BY-SA 3.0). |
-| [HiTab](https://github.com/microsoft/HiTab) (Cheng et al., 2022) | [C-UDA v1.0](https://github.com/microsoft/HiTab/blob/master/LICENSE) | Microsoft Computational Use of Data Agreement: data may be used and redistributed for computational purposes only, and any redistribution of this subset must include the C-UDA agreement. |
-| [PubTabNet](https://github.com/ibm-aur-nlp/PubTabNet) (Zhong et al., 2020) | [CDLA-Permissive 1.0](https://cdla.dev/permissive-1-0/) (annotations) | Table images are from the PubMed Central Open Access Subset and remain subject to the [PMC Open Access Subset terms of use](https://www.ncbi.nlm.nih.gov/pmc/tools/openftlist/); individual article licenses vary. |
-| [TabMWP](https://github.com/lupantech/PromptPG) (Lu et al., 2023) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) | **Non-commercial use only.** ShareAlike: this subset is redistributed under CC BY-NC-SA 4.0. |
-| [TAT-QA](https://github.com/NExTplusplus/TAT-QA) (Zhu et al., 2021) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | — |
-| [InfoTabs](https://github.com/infotabs/infotabs) (Gupta et al., 2020) | [Apache 2.0](https://github.com/infotabs/infotabs/blob/master/LICENSE) | Tables originate from Wikipedia infoboxes (CC BY-SA 3.0). See the dataset's datasheet for non-academic usage. |
-| [WikiBIO](https://github.com/rlebret/wikipedia-biography-dataset) (Lebret et al., 2016) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | ShareAlike: this subset is redistributed under CC BY-SA 3.0. |
-| [FeTaQA](https://github.com/Yale-LILY/FeTaQA) (Nan et al., 2022) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | ShareAlike: this subset is redistributed under CC BY-SA 4.0. |
-| [MMTab](https://huggingface.co/datasets/SpursgoZmy/MMTab) (Zheng et al., 2024b) | [MIT](https://huggingface.co/datasets/SpursgoZmy/MMTab) | MMTab is itself constructed from 14 public table datasets; the licenses of its underlying sources also apply. Code repository is Apache 2.0. |
-| [DocStruct4M](https://huggingface.co/datasets/mPLUG/DocStruct4M) (Hu et al., 2024) | [Apache 2.0](https://huggingface.co/datasets/mPLUG/DocStruct4M) | Built from publicly available text-rich image datasets; the licenses of its underlying sources also apply. |
+| [TURL](https://github.com/sunlab-osu/TURL) | [Apache 2.0](https://github.com/sunlab-osu/TURL/blob/master/LICENSE) | Tables originate from Wikipedia (CC BY-SA 3.0). |
+| [ToTTo](https://github.com/google-research-datasets/ToTTo) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | ShareAlike: this subset is redistributed under CC BY-SA 3.0. |
+| [TabFact](https://github.com/wenhuchen/Table-Fact-Checking) | [MIT](https://github.com/wenhuchen/Table-Fact-Checking/blob/master/LICENSE) | Tables originate from Wikipedia (CC BY-SA 3.0). |
+| [WikiTableQuestions](https://github.com/ppasupat/WikiTableQuestions) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | ShareAlike: this subset is redistributed under CC BY-SA 4.0. |
+| [HybridQA](https://github.com/wenhuchen/HybridQA) | [MIT](https://github.com/wenhuchen/HybridQA/blob/master/LICENSE) | Tables and passages originate from Wikipedia (CC BY-SA 3.0). |
+| [HiTab](https://github.com/microsoft/HiTab) | [C-UDA v1.0](https://github.com/microsoft/HiTab/blob/master/LICENSE) | Microsoft Computational Use of Data Agreement: data may be used and redistributed for computational purposes only, and any redistribution of this subset must include the C-UDA agreement. |
+| [PubTabNet](https://github.com/ibm-aur-nlp/PubTabNet) | [CDLA-Permissive 1.0](https://cdla.dev/permissive-1-0/) (annotations) | Table images are from the PubMed Central Open Access Subset and remain subject to the [PMC Open Access Subset terms of use](https://www.ncbi.nlm.nih.gov/pmc/tools/openftlist/); individual article licenses vary. |
+| [TabMWP](https://github.com/lupantech/PromptPG) | [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) | **Non-commercial use only.** ShareAlike: this subset is redistributed under CC BY-NC-SA 4.0. |
+| [TAT-QA](https://github.com/NExTplusplus/TAT-QA) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | — |
+| [InfoTabs](https://github.com/infotabs/infotabs) | [Apache 2.0](https://github.com/infotabs/infotabs/blob/master/LICENSE) | Tables originate from Wikipedia infoboxes (CC BY-SA 3.0). See the dataset's datasheet for non-academic usage. |
+| [WikiBIO](https://github.com/rlebret/wikipedia-biography-dataset) | [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/) | ShareAlike: this subset is redistributed under CC BY-SA 3.0. |
+| [FeTaQA](https://github.com/Yale-LILY/FeTaQA) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | ShareAlike: this subset is redistributed under CC BY-SA 4.0. |
+| [MMTab](https://huggingface.co/datasets/SpursgoZmy/MMTab) | [MIT](https://huggingface.co/datasets/SpursgoZmy/MMTab) | MMTab is itself constructed from 14 public table datasets; the licenses of its underlying sources also apply. Code repository is Apache 2.0. |
+| [DocStruct4M](https://huggingface.co/datasets/mPLUG/DocStruct4M) | [Apache 2.0](https://huggingface.co/datasets/mPLUG/DocStruct4M) | Built from publicly available text-rich image datasets; the licenses of its underlying sources also apply. |
 
 ### Usage restrictions to be aware of
 
